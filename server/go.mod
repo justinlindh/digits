@@ -10,7 +10,7 @@ require (
 
 require (
 	github.com/XSAM/otelsql v0.44.0
-	github.com/alicebob/miniredis/v2 v2.40.0
+	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/google/uuid v1.6.0
 	github.com/grafana/pyroscope-go v1.4.3
 	github.com/redis/go-redis/v9 v9.23.0
