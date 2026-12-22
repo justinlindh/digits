@@ -14,7 +14,7 @@
 //   - CPU profile (pprof "profile") at the SDK default rate (100 Hz).
 //   - Allocation profile ("alloc_objects", "alloc_space",
 //     "inuse_objects", "inuse_space").
-//   - Goroutine profile ("goroutines").
+//   - Goroutine profile ("goroutine").
 //
 // Label set (closed):
 //

@@ -161,8 +161,7 @@ func (s *DeviceState) OnlineNumbers(ctx context.Context) []string {
 	prefixLen := len(lineDevicesPrefix)
 
 	iter := s.client.Scan(ctx, 0, pattern, 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		number := key[prefixLen:]
 		if strings.HasPrefix(number, UnpairedPrefix) {
 			continue
