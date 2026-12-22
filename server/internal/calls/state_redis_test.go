@@ -2,6 +2,7 @@ package calls
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -207,5 +208,51 @@ func TestCallStateActive(t *testing.T) {
 	}
 	if !ids[1] || !ids[2] {
 		t.Fatalf("Active() IDs = %v, want [1, 2]", ids)
+	}
+}
+
+// failSecondScanHook makes the first SCAN page report more keys to come, then
+// fails the request for the next page.
+type failSecondScanHook struct{ scans int }
+
+func (h *failSecondScanHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *failSecondScanHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *failSecondScanHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		scan, ok := cmd.(*redis.ScanCmd)
+		if !ok {
+			return next(ctx, cmd)
+		}
+		h.scans++
+		if h.scans > 1 {
+			err := errors.New("scan page failed")
+			scan.SetErr(err)
+			return err
+		}
+		err := next(ctx, cmd)
+		page, _ := scan.Val()
+		scan.SetVal(page, 1)
+		return err
+	}
+}
+
+func TestCallStateActiveKeepsPartialResultOnScanError(t *testing.T) {
+	cs := newTestCallState(t)
+	ctx := context.Background()
+	cs.OnCallInitiated(ctx, 1, "5551111", "5552222")
+
+	hook := &failSecondScanHook{}
+	cs.client.AddHook(hook)
+
+	calls := cs.Active(ctx)
+	if len(calls) != 1 || calls[0].ID != 1 {
+		t.Fatalf("Active() = %v, want one call with ID 1", calls)
+	}
+	if hook.scans != 2 {
+		t.Fatalf("SCAN ran %d times, want 2", hook.scans)
 	}
 }

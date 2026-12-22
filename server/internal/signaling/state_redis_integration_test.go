@@ -28,8 +28,8 @@ func TestDeviceStateIntegrationTwoPods(t *testing.T) {
 	t.Cleanup(func() {
 		for _, pattern := range []string{"digits:device:*", "digits:line-devices:test-*"} {
 			iter := client.Scan(ctx, 0, pattern, 100).Iterator()
-			for iter.Next(ctx) {
-				_ = client.Del(ctx, iter.Val())
+			for key := range iter.Vals(ctx) {
+				_ = client.Del(ctx, key)
 			}
 		}
 	})

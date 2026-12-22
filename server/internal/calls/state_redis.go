@@ -235,8 +235,7 @@ func (s *CallState) Active(ctx context.Context) []ActiveCall {
 	var calls []ActiveCall
 
 	iter := s.client.Scan(ctx, 0, callKeyPrefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		number := key[len(callKeyPrefix):]
 
 		entries, err := s.client.HGetAll(ctx, key).Result()

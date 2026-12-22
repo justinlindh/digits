@@ -2,6 +2,7 @@ package signaling
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -189,6 +190,52 @@ func TestDeviceStateOnlineNumbers(t *testing.T) {
 	}
 	if got[UnpairedPrefix+"test-hw-abc"] {
 		t.Fatal("unpaired device should be excluded from OnlineNumbers")
+	}
+}
+
+// failSecondScanHook makes the first SCAN page report more keys to come, then
+// fails the request for the next page.
+type failSecondScanHook struct{ scans int }
+
+func (h *failSecondScanHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *failSecondScanHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *failSecondScanHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		scan, ok := cmd.(*redis.ScanCmd)
+		if !ok {
+			return next(ctx, cmd)
+		}
+		h.scans++
+		if h.scans > 1 {
+			err := errors.New("scan page failed")
+			scan.SetErr(err)
+			return err
+		}
+		err := next(ctx, cmd)
+		page, _ := scan.Val()
+		scan.SetVal(page, 1)
+		return err
+	}
+}
+
+func TestDeviceStateOnlineNumbersKeepsPartialResultOnScanError(t *testing.T) {
+	ds, _ := newTestDeviceState(t)
+	ctx := context.Background()
+	ds.SetOnline(ctx, "5551111", DevicePresence{PodID: "p", HardwareID: "h1"})
+
+	hook := &failSecondScanHook{}
+	ds.client.AddHook(hook)
+
+	numbers := ds.OnlineNumbers(ctx)
+	if len(numbers) != 1 || numbers[0] != "5551111" {
+		t.Fatalf("OnlineNumbers() = %v, want [5551111]", numbers)
+	}
+	if hook.scans != 2 {
+		t.Fatalf("SCAN ran %d times, want 2", hook.scans)
 	}
 }
 
